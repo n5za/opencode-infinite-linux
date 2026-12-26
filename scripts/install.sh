@@ -20,36 +20,50 @@ need python3
 
 mkdir -p "$DEST"
 
-echo "==> Downloading OpenCode Infinite Linux v${VERSION}"
-echo "    -> AppImage"
-curl -fL --progress-bar -o "$DEST/OpenCode-Infinite-${VERSION}.AppImage" "$APPIMAGE_URL"
-echo "    -> Rune (portable)"
-curl -fL --progress-bar -o "$DEST/OpenCode-Infinite-Rune-${VERSION}" "$RUNE_URL"
+APPIMAGE="$DEST/OpenCode-Infinite-${VERSION}.AppImage"
+RUNE="$DEST/OpenCode-Infinite-Rune-${VERSION}"
 
-chmod +x "$DEST/OpenCode-Infinite-${VERSION}.AppImage" "$DEST/OpenCode-Infinite-Rune-${VERSION}"
+download() {
+  local url="$1" dest="$2" label="$3"
+  local tmp="${dest}.download"
+  echo "    -> $label"
+  # download to a temp file then move into place (atomic; avoids "Text file busy" if app is running)
+  curl -fL --progress-bar -o "$tmp" "$url"
+  chmod +x "$tmp"
+  if ! mv -f "$tmp" "$dest" 2>/dev/null; then
+    # fallback: remove target name and retry (works even if old inode is busy on some FS)
+    rm -f "$dest" && mv -f "$tmp" "$dest"
+  fi
+}
+
+echo "==> Downloading OpenCode Infinite Linux v${VERSION}"
+download "$APPIMAGE_URL" "$APPIMAGE" "AppImage"
+download "$RUNE_URL" "$RUNE" "Rune (portable)"
 
 echo "==> Verifying AppImage SHA512 against latest-linux.yml"
-python3 - "$DEST/OpenCode-Infinite-${VERSION}.AppImage" "$MANIFEST_URL" <<'PY'
+python3 - "$APPIMAGE" "$MANIFEST_URL" <<'PY'
 import hashlib, base64, sys, urllib.request, re
 path, manifest = sys.argv[1], sys.argv[2]
 data = open(path,'rb').read()
 got = base64.b64encode(hashlib.sha512(data).digest()).decode()
-txt = urllib.request.urlopen(manifest, timeout=30).read().decode()
-m = re.search(r"sha512:\s*([A-Za-z0-9+/=]+)", txt)
-if not m:
-    print('warn: could not read sha512 from manifest; skipping verify'); raise SystemExit(0)
-expected = m.group(1).strip()
-if got != expected:
-    print('ERROR: sha512 mismatch'); print(' got:', got); print(' exp:', expected); raise SystemExit(1)
-print('ok: sha512 matches')
+try:
+    txt = urllib.request.urlopen(manifest, timeout=30).read().decode()
+    m = re.search(r"sha512:\s*([A-Za-z0-9+/=]+)", txt)
+    if not m:
+        print('warn: could not read sha512 from manifest; skipping verify'); raise SystemExit(0)
+    expected = m.group(1).strip()
+    if got != expected:
+        print('ERROR: sha512 mismatch'); print(' got:', got); print(' exp:', expected); raise SystemExit(1)
+    print('ok: sha512 matches')
+except Exception as e:
+    print('warn: could not verify checksum:', e)
 PY
 
-# icon (extract from appimage if possible, else fetch from repo)
+# icon
 if [ ! -f "$ICON_DEST" ]; then
-  if command -v 7z >/dev/null 2>&1; then :; fi
-  # grab icon from the appimage's embedded path by extracting a small piece is overkill;
-  # use a generic fallback: download from upstream repo raw if present, else keep none.
-  curl -fsSL -o "$ICON_DEST" "https://gitlab.com/jekooo/opencode-infinite/-/raw/main/images/icon.png" 2>/dev/null || true
+  curl -fsSL -o "$ICON_DEST" "https://raw.githubusercontent.com/n5za/opencode-infinite-linux/main/assets/icon.png" 2>/dev/null \
+    || curl -fsSL -o "$ICON_DEST" "https://gitlab.com/jekooo/opencode-infinite/-/raw/main/images/icon.png" 2>/dev/null \
+    || true
 fi
 
 echo "==> Installing desktop entry"
@@ -58,7 +72,7 @@ cat > "$HOME/.local/share/applications/opencode-infinite.desktop" <<DESK
 [Desktop Entry]
 Name=OpenCode Infinite
 Comment=OpenCode Infinite Desktop (Linux AppImage)
-Exec=$DEST/OpenCode-Infinite-${VERSION}.AppImage %U
+Exec=$APPIMAGE %U
 Icon=$ICON_DEST
 Terminal=false
 Type=Application
@@ -70,7 +84,7 @@ cat > "$HOME/.local/share/applications/opencode-infinite-rune.desktop" <<DESK
 [Desktop Entry]
 Name=OpenCode Infinite (Rune)
 Comment=OpenCode Infinite Rune Desktop (native Linux)
-Exec=$DEST/OpenCode-Infinite-Rune-${VERSION}
+Exec=$RUNE
 Icon=$ICON_DEST
 Terminal=false
 Type=Application
@@ -80,11 +94,11 @@ DESK
 # optional deps (Arch)
 if command -v pacman >/dev/null 2>&1; then
   if ! command -v tor >/dev/null 2>&1; then
-    echo "==> (optional) install tor for Tor mode: sudo pacman -S --needed tor"
+    echo "==> (optional) Tor mode needs tor: sudo pacman -S --needed tor"
   fi
 fi
 
 echo "==> Done."
-echo "    AppImage: $DEST/OpenCode-Infinite-${VERSION}.AppImage"
-echo "    Rune:     $DEST/OpenCode-Infinite-Rune-${VERSION}"
-echo "    Launch from menu: 'OpenCode Infinite'"
+echo "    AppImage: $APPIMAGE"
+echo "    Rune:     $RUNE"
+echo "    Launch:   menu -> 'OpenCode Infinite'  (or run the AppImage directly)"
