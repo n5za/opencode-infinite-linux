@@ -4,10 +4,6 @@
 
 Ready-to-run Linux setup for **OpenCode Infinite Desktop** — the OpenCode desktop app with built-in **Infinite** (auto IP rotation / WARP proxy modes) so free-model limits don’t stop your work.
 
-This repo gives you an **easy 1-command install** that downloads the official Linux builds from upstream and sets everything up.
-
-- Upstream project: https://gitlab.com/jekooo/opencode-infinite
-
 ## ✅ What you get
 
 - **OpenCode Infinite Desktop (AppImage)** — full desktop UI with the Infinite bar:
